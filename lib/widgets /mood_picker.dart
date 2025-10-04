@@ -11,21 +11,24 @@ class MoodPicker extends StatefulWidget {
 
 class _MoodPickerState extends State<MoodPicker> {
   Mood? _selectedMood;
+  Offset? _selectedPosition;
   List<MoodLayoutData> _childPositions = [];
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.all(Radius.circular(24))
-        ),
-        child: GestureDetector(
-          onTapDown: (details) => _handleMoodSelection(details.localPosition),
-          onHorizontalDragUpdate: (details) =>
-              _handleMoodSelection(details.localPosition),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+      ),
+      child: GestureDetector(
+        onTapDown: (details) => _handleMoodSelection(details.localPosition),
+        onHorizontalDragUpdate: (details) =>
+            _handleMoodSelection(details.localPosition),
+        child: CustomPaint(
+          painter: SelectorPainter(
+            offset: _selectedPosition ?? Offset.zero
+          ),
           child: CustomMultiChildLayout(
             delegate: MoodPickerLayoutDelegate(
               selectedMood: _selectedMood,
@@ -68,7 +71,9 @@ class _MoodPickerState extends State<MoodPicker> {
     for (final data in _childPositions) {
       if (data.boundingBox.contains(position)) {
         if (_selectedMood != data.mood) {
-          setState(() => _selectedMood = data.mood);
+          _selectedMood = data.mood;
+          _selectedPosition = data.boundingBox.center;
+          setState((){} );
         }
         break;
       }
@@ -89,7 +94,7 @@ class MoodTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(isSelected? mood.iconLarge: mood.iconSmall);
+    return SvgPicture.asset(mood.iconSmall);
   }
 }
 
@@ -103,7 +108,7 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
   final Mood? selectedMood;
   final ValueChanged<List<MoodLayoutData>> onLayoutComplete;
 
-  static const double _baseHeight = 44.0;
+  static const double _baseHeight = 60.0;
   static const double _selectedSizeIncrease = 26.0;
 
   @override
@@ -155,7 +160,7 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
 
   @override
   Size getSize(BoxConstraints constraints) {
-    return Size(constraints.maxWidth, 52);
+    return Size(constraints.maxWidth, _baseHeight);
   }
 
   _MoodDimensions _calculateDimensions(double baseWidth, bool isSelected) {
@@ -206,10 +211,30 @@ class _MoodDimensions {
 
 /// Enum representing different mood states
 enum Mood {
-  sad(Colors.black, 'Sad', 'assets/icons/ic_sad_sm.svg', 'assets/icons/ic_sad_lg.svg'),
-  good(Colors.yellowAccent, 'Good', 'assets/icons/ic_sad_sm.svg', 'assets/icons/ic_sad_lg.svg'),
-  okay(Colors.blueAccent, 'Okay', 'assets/icons/ic_okay_sm.svg', 'assets/icons/ic_okay_lg.svg'),
-  rough(Colors.redAccent, 'Rough', 'assets/icons/ic_rough_sm.svg', 'assets/icons/ic_rough_lg.svg'),
+  sad(
+    Colors.black,
+    'Sad',
+    'assets/icons/ic_sad_sm.svg',
+    'assets/icons/ic_sad_lg.svg',
+  ),
+  good(
+    Colors.yellowAccent,
+    'Good',
+    'assets/icons/ic_sad_sm.svg',
+    'assets/icons/ic_sad_lg.svg',
+  ),
+  okay(
+    Colors.blueAccent,
+    'Okay',
+    'assets/icons/ic_okay_sm.svg',
+    'assets/icons/ic_okay_lg.svg',
+  ),
+  rough(
+    Colors.redAccent,
+    'Rough',
+    'assets/icons/ic_rough_sm.svg',
+    'assets/icons/ic_rough_lg.svg',
+  ),
   happy(
     Colors.orangeAccent,
     'Happy',
@@ -223,4 +248,99 @@ enum Mood {
   final String displayName;
   final String iconSmall;
   final String iconLarge;
+}
+
+// class FooDelegate extends FlowDelegate {
+//   static const double _baseHeight = 60.0;
+//
+//   @override
+//   void paintChildren(FlowPaintingContext context) {
+//     for (int i = 0; i < context.childCount; i++) {
+//       final childSize = context.getChildSize(i)!;
+//       final xShift = (childSize.width + 20) * i;
+//       final yShift = (_baseHeight - childSize.height) / 2;
+//
+//       context.paintChild(
+//         i,
+//         transform: Matrix4.translationValues(xShift, yShift, 0),
+//       );
+//     }
+//   }
+//
+//   @override
+//   bool shouldRepaint(covariant FlowDelegate oldDelegate) {
+//     return false;
+//   }
+//
+//   @override
+//   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
+//     return super.getConstraintsForChild(i, constraints);
+//   }
+//
+//   @override
+//   Size getSize(BoxConstraints constraints) {
+//     return Size(constraints.maxWidth, _baseHeight);
+//   }
+// }
+//
+// class FlowMoodPicker extends StatefulWidget {
+//   const FlowMoodPicker({super.key});
+//
+//   @override
+//   State<FlowMoodPicker> createState() => _FlowMoodPickerState();
+// }
+//
+// class _FlowMoodPickerState extends State<FlowMoodPicker>
+//     with SingleTickerProviderStateMixin {
+//   late AnimationController _controller;
+//
+//   @override
+//   void initState() {
+//     super.initState();
+//     _controller = AnimationController(vsync: this);
+//   }
+//
+//   @override
+//   void dispose() {
+//     _controller.dispose();
+//     super.dispose();
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Container(
+//       decoration: BoxDecoration(color: Colors.white),
+//       child: CustomPaint(
+//         painter: BehindPainter(),
+//         child: Flow(
+//           delegate: FooDelegate(),
+//           children: [
+//             ...Mood.values.map((mood) => MoodTile(mood: mood, isSelected: false)),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+class SelectorPainter extends CustomPainter {
+  final Offset offset;
+
+  SelectorPainter({required this.offset});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.red
+      ..style = PaintingStyle.fill;
+
+    // Draw a circle behind the child text
+
+    canvas.drawCircle(offset, 35.0, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return false;
+  }
 }
