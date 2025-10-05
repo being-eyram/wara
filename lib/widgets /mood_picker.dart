@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:svg_flutter/svg.dart';
 
-/// Main widget for mood selection interface
 class MoodPicker extends StatefulWidget {
   const MoodPicker({super.key});
 
@@ -9,10 +8,63 @@ class MoodPicker extends StatefulWidget {
   State<MoodPicker> createState() => _MoodPickerState();
 }
 
-class _MoodPickerState extends State<MoodPicker> {
+class _MoodPickerState extends State<MoodPicker>
+    with SingleTickerProviderStateMixin {
   Mood? _selectedMood;
   Offset? _selectedPosition;
   List<MoodLayoutData> _childPositions = [];
+
+  late AnimationController _animationController;
+  late Animation<Offset> _offsetAnimation;
+
+  @override
+  void initState() {
+    _animationController = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: 60),
+    );
+    super.initState();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  void _handleMoodSelection(Offset position) {
+    for (final data in _childPositions) {
+      if (!data.boundingBox.contains(position)) continue;
+
+      if (_selectedMood != data.mood) {
+        // _selectedMood = data.mood;
+        // _selectedPosition = data.boundingBox.center;
+        // setState(() {});
+
+        final oldPosition = _selectedPosition ?? position;
+        _offsetAnimation =
+            Tween<Offset>(
+                begin: oldPosition,
+                end: data.boundingBox.center,
+              ).animate(
+                CurvedAnimation(
+                  parent: _animationController,
+                  curve: Curves.easeInOut,
+                ),
+              )
+              ..addListener(() {
+                setState(() {
+                  _selectedPosition = _offsetAnimation.value;
+                });
+              });
+
+        _selectedMood = data.mood;
+        _animationController.forward(from: 0);
+      }
+
+      break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,75 +78,26 @@ class _MoodPickerState extends State<MoodPicker> {
         onHorizontalDragUpdate: (details) =>
             _handleMoodSelection(details.localPosition),
         child: CustomPaint(
-          painter: SelectorPainter(
-            offset: _selectedPosition ?? Offset.zero
-          ),
+          painter: SelectorPainter(offset: _selectedPosition),
           child: CustomMultiChildLayout(
             delegate: MoodPickerLayoutDelegate(
               selectedMood: _selectedMood,
-              onLayoutComplete: _updateChildPositions,
+              onLayoutComplete: (positions) {
+                _childPositions = positions;
+              },
             ),
-            children: _buildMoodWidgets(),
+            children: [
+              ...Mood.values.map((mood) {
+                return LayoutId(
+                  id: mood,
+                  child: SvgPicture.asset(mood.iconSmall),
+                );
+              }),
+            ],
           ),
         ),
       ),
     );
-  }
-
-  /// Builds the list of mood widgets with proper z-ordering
-  List<Widget> _buildMoodWidgets() {
-    final widgets = <Widget>[];
-
-    // Add unselected moods first
-    for (final mood in Mood.values) {
-      if (mood != _selectedMood) {
-        widgets.add(_buildMoodWidget(mood));
-      }
-    }
-
-    // Add selected mood last (on top)
-    if (_selectedMood != null) {
-      widgets.add(_buildMoodWidget(_selectedMood!));
-    }
-
-    return widgets;
-  }
-
-  Widget _buildMoodWidget(Mood mood) {
-    return LayoutId(
-      id: mood,
-      child: MoodTile(mood: mood, isSelected: mood == _selectedMood),
-    );
-  }
-
-  void _handleMoodSelection(Offset position) {
-    for (final data in _childPositions) {
-      if (data.boundingBox.contains(position)) {
-        if (_selectedMood != data.mood) {
-          _selectedMood = data.mood;
-          _selectedPosition = data.boundingBox.center;
-          setState((){} );
-        }
-        break;
-      }
-    }
-  }
-
-  void _updateChildPositions(List<MoodLayoutData> positions) {
-    _childPositions = positions;
-  }
-}
-
-/// Individual mood tile widget
-class MoodTile extends StatelessWidget {
-  const MoodTile({super.key, required this.mood, required this.isSelected});
-
-  final Mood mood;
-  final bool isSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SvgPicture.asset(mood.iconSmall);
   }
 }
 
@@ -109,7 +112,6 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
   final ValueChanged<List<MoodLayoutData>> onLayoutComplete;
 
   static const double _baseHeight = 60.0;
-  static const double _selectedSizeIncrease = 26.0;
 
   @override
   void performLayout(Size size) {
@@ -120,8 +122,7 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
     var currentOffset = Offset.zero;
 
     for (final mood in Mood.values) {
-      final isSelected = mood == selectedMood;
-      final dimensions = _calculateDimensions(baseWidth, isSelected);
+      final dimensions = _MoodDimensions(width: 44, height: 44);
 
       final childSize = layoutChild(
         mood,
@@ -135,7 +136,6 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
         currentOffset,
         dimensions,
         baseWidth,
-        isSelected,
       );
 
       positionChild(mood, adjustedOffset);
@@ -163,24 +163,11 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
     return Size(constraints.maxWidth, _baseHeight);
   }
 
-  _MoodDimensions _calculateDimensions(double baseWidth, bool isSelected) {
-    if (isSelected) {
-      return _MoodDimensions(
-        width: baseWidth + _selectedSizeIncrease,
-        height: _baseHeight + _selectedSizeIncrease,
-      );
-    }
-    return _MoodDimensions(width: baseWidth, height: _baseHeight);
-  }
-
   Offset _calculateOffset(
     Offset baseOffset,
     _MoodDimensions dimensions,
     double baseWidth,
-    bool isSelected,
   ) {
-    if (!isSelected) return baseOffset;
-
     final dxShift = -(dimensions.width - baseWidth) / 2;
     final dyShift = -(dimensions.height - _baseHeight) / 2;
 
@@ -250,97 +237,26 @@ enum Mood {
   final String iconLarge;
 }
 
-// class FooDelegate extends FlowDelegate {
-//   static const double _baseHeight = 60.0;
-//
-//   @override
-//   void paintChildren(FlowPaintingContext context) {
-//     for (int i = 0; i < context.childCount; i++) {
-//       final childSize = context.getChildSize(i)!;
-//       final xShift = (childSize.width + 20) * i;
-//       final yShift = (_baseHeight - childSize.height) / 2;
-//
-//       context.paintChild(
-//         i,
-//         transform: Matrix4.translationValues(xShift, yShift, 0),
-//       );
-//     }
-//   }
-//
-//   @override
-//   bool shouldRepaint(covariant FlowDelegate oldDelegate) {
-//     return false;
-//   }
-//
-//   @override
-//   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
-//     return super.getConstraintsForChild(i, constraints);
-//   }
-//
-//   @override
-//   Size getSize(BoxConstraints constraints) {
-//     return Size(constraints.maxWidth, _baseHeight);
-//   }
-// }
-//
-// class FlowMoodPicker extends StatefulWidget {
-//   const FlowMoodPicker({super.key});
-//
-//   @override
-//   State<FlowMoodPicker> createState() => _FlowMoodPickerState();
-// }
-//
-// class _FlowMoodPickerState extends State<FlowMoodPicker>
-//     with SingleTickerProviderStateMixin {
-//   late AnimationController _controller;
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//     _controller = AnimationController(vsync: this);
-//   }
-//
-//   @override
-//   void dispose() {
-//     _controller.dispose();
-//     super.dispose();
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Container(
-//       decoration: BoxDecoration(color: Colors.white),
-//       child: CustomPaint(
-//         painter: BehindPainter(),
-//         child: Flow(
-//           delegate: FooDelegate(),
-//           children: [
-//             ...Mood.values.map((mood) => MoodTile(mood: mood, isSelected: false)),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-
 class SelectorPainter extends CustomPainter {
-  final Offset offset;
+  final Offset? offset;
+  final Color? color;
 
-  SelectorPainter({required this.offset});
+  SelectorPainter({required this.offset, this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.red
+      ..color = color ?? Colors.red
       ..style = PaintingStyle.fill;
 
-    // Draw a circle behind the child text
+    if (offset == null) return;
 
-    canvas.drawCircle(offset, 35.0, paint);
+    canvas.drawCircle(offset!, 35.0, paint);
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return false;
+    //Find out why making this true allows the animation to occur.
+    return true;
   }
 }
