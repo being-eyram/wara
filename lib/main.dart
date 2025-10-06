@@ -16,9 +16,8 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       home: Scaffold(
-        backgroundColor: Colors.blue,
-        body: Padding(
-          padding: EdgeInsetsGeometry.symmetric(vertical: 200),
+        backgroundColor: Color(0xFFF5F5F7),
+        body: Center(
           child: MoodPicker(),
         ),
       ),

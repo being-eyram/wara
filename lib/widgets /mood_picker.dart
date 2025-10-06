@@ -15,15 +15,15 @@ class _MoodPickerState extends State<MoodPicker>
   List<MoodLayoutData> _childPositions = [];
 
   late AnimationController _animationController;
-  late Animation<Offset> _offsetAnimation;
+  Animation<Offset>? _offsetAnimation;
 
   @override
   void initState() {
+    super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: 60),
+      duration: const Duration(milliseconds: 250),
     );
-    super.initState();
   }
 
   @override
@@ -32,33 +32,27 @@ class _MoodPickerState extends State<MoodPicker>
     super.dispose();
   }
 
-  void _handleMoodSelection(Offset position) {
+  void _handleMoodSelection(Offset localPosition) {
     for (final data in _childPositions) {
-      if (!data.boundingBox.contains(position)) continue;
+      if (!data.boundingBox.contains(localPosition)) continue;
 
       if (_selectedMood != data.mood) {
-        // _selectedMood = data.mood;
-        // _selectedPosition = data.boundingBox.center;
-        // setState(() {});
+        final oldPosition = _selectedPosition ?? localPosition;
+        final animCurve = CurvedAnimation(
+          parent: _animationController,
+          curve: Curves.easeInOut,
+        );
 
-        final oldPosition = _selectedPosition ?? position;
-        _offsetAnimation =
-            Tween<Offset>(
-                begin: oldPosition,
-                end: data.boundingBox.center,
-              ).animate(
-                CurvedAnimation(
-                  parent: _animationController,
-                  curve: Curves.easeInOut,
-                ),
-              )
-              ..addListener(() {
-                setState(() {
-                  _selectedPosition = _offsetAnimation.value;
-                });
-              });
+        _offsetAnimation = Tween<Offset>(
+          begin: oldPosition,
+          end: data.boundingBox.center,
+        ).animate(animCurve);
 
-        _selectedMood = data.mood;
+        setState(() {
+          _selectedMood = data.mood;
+          _selectedPosition = data.boundingBox.center;
+        });
+
         _animationController.forward(from: 0);
       }
 
@@ -69,19 +63,31 @@ class _MoodPickerState extends State<MoodPicker>
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
+      width: 323,
+      height: 52,
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.all(Radius.circular(24)),
+        borderRadius: BorderRadius.all(Radius.circular(50)),
       ),
       child: GestureDetector(
         onTapDown: (details) => _handleMoodSelection(details.localPosition),
         onHorizontalDragUpdate: (details) =>
             _handleMoodSelection(details.localPosition),
-        child: CustomPaint(
-          painter: SelectorPainter(offset: _selectedPosition),
+        child: AnimatedBuilder(
+          animation: _animationController,
+          builder: (context, child) {
+            return CustomPaint(
+              painter: SelectorPainter(
+                offset: _offsetAnimation?.value ?? _selectedPosition,
+                color: _selectedMood?.color,
+              ),
+              child: child,
+            );
+          },
+          // This child is laid out once and is not affected by the animation.
           child: CustomMultiChildLayout(
             delegate: MoodPickerLayoutDelegate(
-              selectedMood: _selectedMood,
+              iconSize: Size(44, 44),
               onLayoutComplete: (positions) {
                 _childPositions = positions;
               },
@@ -104,39 +110,27 @@ class _MoodPickerState extends State<MoodPicker>
 /// Custom layout delegate for positioning mood tiles
 class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
   MoodPickerLayoutDelegate({
-    required this.selectedMood,
+    required this.iconSize, // <-- Pass child size in constructor
     required this.onLayoutComplete,
   });
 
-  final Mood? selectedMood;
+  final Size iconSize;
   final ValueChanged<List<MoodLayoutData>> onLayoutComplete;
-
-  static const double _baseHeight = 60.0;
 
   @override
   void performLayout(Size size) {
     final moodCount = Mood.values.length;
-    final baseWidth = size.width / moodCount;
+    final slotWidth = size.width / moodCount;
     final childPositions = <MoodLayoutData>[];
-
     var currentOffset = Offset.zero;
 
     for (final mood in Mood.values) {
-      final dimensions = _MoodDimensions(width: 44, height: 44);
 
-      final childSize = layoutChild(
-        mood,
-        BoxConstraints.tightFor(
-          width: dimensions.width,
-          height: dimensions.height,
-        ),
-      );
+      final actualSize = layoutChild(mood, BoxConstraints.tight(iconSize));
 
-      final adjustedOffset = _calculateOffset(
-        currentOffset,
-        dimensions,
-        baseWidth,
-      );
+      final dxShift = (slotWidth - actualSize.width) / 2;
+      final dyShift = (size.height - actualSize.height) / 2;
+      final adjustedOffset = currentOffset.translate(dxShift, dyShift);
 
       positionChild(mood, adjustedOffset);
 
@@ -146,37 +140,24 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
           boundingBox: Rect.fromLTWH(
             adjustedOffset.dx,
             adjustedOffset.dy,
-            childSize.width,
-            childSize.height,
+            actualSize.width,
+            actualSize.height,
           ),
         ),
       );
 
-      currentOffset += Offset(baseWidth, 0);
+      currentOffset += Offset(slotWidth, 0);
     }
 
-    onLayoutComplete(childPositions);
-  }
-
-  @override
-  Size getSize(BoxConstraints constraints) {
-    return Size(constraints.maxWidth, _baseHeight);
-  }
-
-  Offset _calculateOffset(
-    Offset baseOffset,
-    _MoodDimensions dimensions,
-    double baseWidth,
-  ) {
-    final dxShift = -(dimensions.width - baseWidth) / 2;
-    final dyShift = -(dimensions.height - _baseHeight) / 2;
-
-    return baseOffset.translate(dxShift, dyShift);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onLayoutComplete(childPositions);
+    });
   }
 
   @override
   bool shouldRelayout(covariant MoodPickerLayoutDelegate oldDelegate) {
-    return oldDelegate.selectedMood != selectedMood;
+    return oldDelegate.onLayoutComplete != onLayoutComplete ||
+        oldDelegate.iconSize != iconSize;
   }
 }
 
@@ -199,31 +180,35 @@ class _MoodDimensions {
 /// Enum representing different mood states
 enum Mood {
   sad(
-    Colors.black,
+    Color(0xFFBEADF3),
     'Sad',
     'assets/icons/ic_sad_sm.svg',
     'assets/icons/ic_sad_lg.svg',
   ),
-  good(
-    Colors.yellowAccent,
-    'Good',
-    'assets/icons/ic_sad_sm.svg',
-    'assets/icons/ic_sad_lg.svg',
-  ),
-  okay(
-    Colors.blueAccent,
-    'Okay',
-    'assets/icons/ic_okay_sm.svg',
-    'assets/icons/ic_okay_lg.svg',
-  ),
+
   rough(
-    Colors.redAccent,
+    Color(0xFFFC923A),
     'Rough',
     'assets/icons/ic_rough_sm.svg',
     'assets/icons/ic_rough_lg.svg',
   ),
+
+  okay(
+    Color(0xFF66BAD8),
+    'Okay',
+    'assets/icons/ic_okay_sm.svg',
+    'assets/icons/ic_okay_lg.svg',
+  ),
+
+  good(
+    Color(0xFFFAC022),
+    'Good',
+    'assets/icons/ic_calm_sm.svg',
+    'assets/icons/ic_calm_lg.svg',
+  ),
+
   happy(
-    Colors.orangeAccent,
+    Color(0xFF5EB425),
     'Happy',
     'assets/icons/ic_happy_sm.svg',
     'assets/icons/ic_happy_lg.svg',
@@ -241,22 +226,27 @@ class SelectorPainter extends CustomPainter {
   final Offset? offset;
   final Color? color;
 
-  SelectorPainter({required this.offset, this.color});
+  SelectorPainter({this.offset, this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color ?? Colors.red
-      ..style = PaintingStyle.fill;
-
+    // Return early if there's no position to draw at.
     if (offset == null) return;
+
+    final paint = Paint()
+      ..color = color ?? Colors.grey.withOpacity(0.5)
+      ..style = PaintingStyle.fill;
 
     canvas.drawCircle(offset!, 35.0, paint);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    //Find out why making this true allows the animation to occur.
-    return true;
+  bool shouldRepaint(covariant SelectorPainter oldDelegate) {
+    // This is the correct and efficient implementation.
+    // The painter should only repaint if its properties (offset or color) have changed.
+    // Making it always return `true` forces a repaint on every frame, which is unnecessary.
+    // AnimatedBuilder works by passing a new `offset` value on each frame,
+    // which causes this method to return true and trigger a repaint.
+    return oldDelegate.offset != offset || oldDelegate.color != color;
   }
 }
