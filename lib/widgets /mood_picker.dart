@@ -12,8 +12,12 @@ class MoodPicker extends StatefulWidget {
 class _MoodPickerState extends State<MoodPicker>
     with SingleTickerProviderStateMixin {
   MoodLayoutData? _selectedMood;
+  MoodLayoutData? _previousMood;
+
   Animation<Offset>? _offsetAnimation;
   Animation<double>? _squishAnimation;
+  Animation<Color?>? _colorAnimation;
+  Animation<Color?>? _iconTintAnimation;
 
   late List<MoodLayoutData> _childPositions;
   late AnimationController _animationController;
@@ -26,46 +30,56 @@ class _MoodPickerState extends State<MoodPicker>
       duration: const Duration(milliseconds: 220),
     );
 
-    // Add a Curved squish/stretch animation
     final curve = CurvedAnimation(
       parent: _animationController,
       curve: Curves.easeInOut,
     );
 
-    // Goes 1.0 → 1.2 → 1.0 to simulate a stretch and relax
     _squishAnimation = TweenSequence([
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.2), weight: 50),
-      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.15), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.15, end: 1.0), weight: 50),
     ]).animate(curve);
   }
 
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
-
   void _onMoodSelected(Offset localPosition) {
+    if (_childPositions.isEmpty) return;
+
     final tappedMood = _childPositions.firstWhere(
-          (data) => data.boundingBox.contains(localPosition),
+      (data) => data.boundingBox.contains(localPosition),
       orElse: () => _selectedMood ?? _childPositions.first,
     );
 
     if (_selectedMood == tappedMood) return;
 
-    final previousCenter = _selectedMood?.center ?? tappedMood.center;
+    _previousMood = _selectedMood ?? tappedMood;
+    final previousCenter = _previousMood!.center;
     final curve = CurvedAnimation(
       parent: _animationController,
       curve: Curves.easeInOut,
     );
 
+    // Animate selector position
     _offsetAnimation = Tween<Offset>(
       begin: previousCenter,
       end: tappedMood.center,
     ).animate(curve);
 
+    // Animate selector fill color
+    _colorAnimation = ColorTween(
+      begin: _previousMood?.color ?? tappedMood.color,
+      end: tappedMood.color,
+    ).animate(curve);
+
+    // 🟢 Animate icon tint instead of manual lerp
+    _iconTintAnimation = ColorTween(
+      begin: _previousMood?.iconTint ?? tappedMood.iconTint,
+      end: tappedMood.iconTint,
+    ).animate(curve);
+
+    _animationController.forward(from: 0);
+
     setState(() => _selectedMood = tappedMood);
-    _animationController.forward(from: 0); // triggers both move + squish
+
     HapticFeedback.selectionClick();
   }
 
@@ -85,39 +99,47 @@ class _MoodPickerState extends State<MoodPicker>
         child: AnimatedBuilder(
           animation: _animationController,
           builder: (context, child) {
+            final currentColor =
+                _colorAnimation?.value ??
+                _selectedMood?.color ??
+                Colors.transparent;
+            final currentTint =
+                _iconTintAnimation?.value ?? _selectedMood?.iconTint;
+
             return CustomPaint(
               painter: SelectorPainter(
                 offset: _offsetAnimation?.value ?? _selectedMood?.center,
-                color: _selectedMood?.color,
-                scale: _squishAnimation?.value ?? 1.0, // 🟢 apply squish
+                color: currentColor,
+                scale: _squishAnimation?.value ?? 1.0,
               ),
-              child: child,
+              child: CustomMultiChildLayout(
+                delegate: MoodPickerLayoutDelegate(
+                  iconSize: const Size(44, 44),
+                  onLayoutComplete: (positions) {
+                    _childPositions = positions;
+                  },
+                ),
+                children: [
+                  ...Mood.values.map((mood) {
+                    final isSelected = _selectedMood?.mood == mood;
+
+                    return LayoutId(
+                      id: mood,
+                      child: SvgPicture.asset(
+                        mood.iconSmall,
+                        colorFilter: ColorFilter.mode(
+                          isSelected
+                              ? currentTint ?? mood.iconTint
+                              : const Color(0xFFD9D9D9),
+                          BlendMode.srcIn,
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
             );
           },
-          child: CustomMultiChildLayout(
-            delegate: MoodPickerLayoutDelegate(
-              iconSize: const Size(44, 44),
-              onLayoutComplete: (positions) {
-                _childPositions = positions;
-              },
-            ),
-            children: [
-              ...Mood.values.map((mood) {
-                return LayoutId(
-                  id: mood,
-                  child: SvgPicture.asset(
-                    mood.iconSmall,
-                    colorFilter: ColorFilter.mode(
-                      _selectedMood?.mood == mood
-                          ? _selectedMood?.iconTint ?? const Color(0xFFD9D9D9)
-                          : const Color(0xFFD9D9D9),
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
         ),
       ),
     );
@@ -235,11 +257,6 @@ enum Mood {
   final String iconSmall;
 }
 
-
-
-
-
-
 class SelectorPainter extends CustomPainter {
   final Offset? offset;
   final Color? color;
@@ -263,7 +280,11 @@ class SelectorPainter extends CustomPainter {
     canvas.translate(offset!.dx, offset!.dy);
     canvas.scale(scale, 1 / scale);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: radiusX * 2, height: radiusY * 2),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: radiusX * 2,
+        height: radiusY * 2,
+      ),
       paint,
     );
     canvas.restore();
