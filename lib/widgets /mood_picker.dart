@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:svg_flutter/svg.dart';
 
 class MoodPicker extends StatefulWidget {
@@ -52,6 +53,7 @@ class _MoodPickerState extends State<MoodPicker>
 
     setState(() => _selectedMood = tappedMood);
     _animationController.forward(from: 0);
+    HapticFeedback.selectionClick();
   }
 
   @override
