@@ -91,7 +91,15 @@ class _MoodPickerState extends State<MoodPicker>
               ...Mood.values.map((mood) {
                 return LayoutId(
                   id: mood,
-                  child: SvgPicture.asset(mood.iconSmall),
+                  child: SvgPicture.asset(
+                    mood.iconSmall,
+                    colorFilter: ColorFilter.mode(
+                      _selectedMood?.mood == mood
+                          ? _selectedMood?.iconTint ?? Color(0xFFD9D9D9)
+                          : Color(0xFFD9D9D9),
+                      BlendMode.srcIn,
+                    ),
+                  ),
                 );
               }),
             ],
@@ -137,10 +145,9 @@ class MoodPickerLayoutDelegate extends MultiChildLayoutDelegate {
     }
 
     WidgetsBinding.instance.addPostFrameCallback(
-          (_) => onLayoutComplete(positions),
+      (_) => onLayoutComplete(positions),
     );
   }
-
 
   @override
   bool shouldRelayout(covariant MoodPickerLayoutDelegate oldDelegate) {
@@ -160,6 +167,8 @@ class MoodLayoutData {
 
   Color get color => mood.color;
 
+  Color get iconTint => mood.iconTint;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -173,15 +182,41 @@ class MoodLayoutData {
 }
 
 enum Mood {
-  sad(Color(0xFFBEADF3), 'Sad', 'assets/icons/ic_sad_sm.svg'),
-  rough(Color(0xFFFC923A), 'Rough', 'assets/icons/ic_rough_sm.svg'),
-  okay(Color(0xFF66BAD8), 'Okay', 'assets/icons/ic_okay_sm.svg'),
-  good(Color(0xFFFAC022), 'Good', 'assets/icons/ic_calm_sm.svg'),
-  happy(Color(0xFF5EB425), 'Happy', 'assets/icons/ic_happy_sm.svg');
+  sad(
+    Color(0xFFBEADF3),
+    Color(0xFF504966),
+    'Sad',
+    'assets/icons/ic_sad_sm.svg',
+  ),
+  rough(
+    Color(0xFFFC923A),
+    Color(0xFF942F10),
+    'Rough',
+    'assets/icons/ic_rough_sm.svg',
+  ),
+  okay(
+    Color(0xFF66BAD8),
+    Color(0xFF0F5F81),
+    'Okay',
+    'assets/icons/ic_okay_sm.svg',
+  ),
+  good(
+    Color(0xFFFAC022),
+    Color(0xFF8F400F),
+    'Good',
+    'assets/icons/ic_calm_sm.svg',
+  ),
+  happy(
+    Color(0xFF5EB425),
+    Color(0xFF2B6306),
+    'Happy',
+    'assets/icons/ic_happy_sm.svg',
+  );
 
-  const Mood(this.color, this.displayName, this.iconSmall);
+  const Mood(this.color, this.iconTint, this.displayName, this.iconSmall);
 
   final Color color;
+  final Color iconTint;
   final String displayName;
   final String iconSmall;
 }
