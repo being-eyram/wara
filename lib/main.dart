@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:wara/widgets%20/mood_picker.dart';
+import 'package:wara/widgets/mood_picker/mood_picker.dart';
 
 void main() {
   runApp(const MyApp());
