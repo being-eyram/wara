@@ -13,6 +13,7 @@ class _MoodPickerState extends State<MoodPicker>
     with SingleTickerProviderStateMixin {
   MoodLayoutData? _selectedMood;
   Animation<Offset>? _offsetAnimation;
+  Animation<double>? _squishAnimation;
 
   late List<MoodLayoutData> _childPositions;
   late AnimationController _animationController;
@@ -22,8 +23,20 @@ class _MoodPickerState extends State<MoodPicker>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 220),
     );
+
+    // Add a Curved squish/stretch animation
+    final curve = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeInOut,
+    );
+
+    // Goes 1.0 → 1.2 → 1.0 to simulate a stretch and relax
+    _squishAnimation = TweenSequence([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.2), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 50),
+    ]).animate(curve);
   }
 
   @override
@@ -34,7 +47,7 @@ class _MoodPickerState extends State<MoodPicker>
 
   void _onMoodSelected(Offset localPosition) {
     final tappedMood = _childPositions.firstWhere(
-      (data) => data.boundingBox.contains(localPosition),
+          (data) => data.boundingBox.contains(localPosition),
       orElse: () => _selectedMood ?? _childPositions.first,
     );
 
@@ -52,7 +65,7 @@ class _MoodPickerState extends State<MoodPicker>
     ).animate(curve);
 
     setState(() => _selectedMood = tappedMood);
-    _animationController.forward(from: 0);
+    _animationController.forward(from: 0); // triggers both move + squish
     HapticFeedback.selectionClick();
   }
 
@@ -76,13 +89,14 @@ class _MoodPickerState extends State<MoodPicker>
               painter: SelectorPainter(
                 offset: _offsetAnimation?.value ?? _selectedMood?.center,
                 color: _selectedMood?.color,
+                scale: _squishAnimation?.value ?? 1.0, // 🟢 apply squish
               ),
               child: child,
             );
           },
           child: CustomMultiChildLayout(
             delegate: MoodPickerLayoutDelegate(
-              iconSize: Size(44, 44),
+              iconSize: const Size(44, 44),
               onLayoutComplete: (positions) {
                 _childPositions = positions;
               },
@@ -95,8 +109,8 @@ class _MoodPickerState extends State<MoodPicker>
                     mood.iconSmall,
                     colorFilter: ColorFilter.mode(
                       _selectedMood?.mood == mood
-                          ? _selectedMood?.iconTint ?? Color(0xFFD9D9D9)
-                          : Color(0xFFD9D9D9),
+                          ? _selectedMood?.iconTint ?? const Color(0xFFD9D9D9)
+                          : const Color(0xFFD9D9D9),
                       BlendMode.srcIn,
                     ),
                   ),
@@ -221,11 +235,17 @@ enum Mood {
   final String iconSmall;
 }
 
+
+
+
+
+
 class SelectorPainter extends CustomPainter {
   final Offset? offset;
   final Color? color;
+  final double scale;
 
-  SelectorPainter({this.offset, this.color});
+  SelectorPainter({this.offset, this.color, this.scale = 1.0});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -235,11 +255,24 @@ class SelectorPainter extends CustomPainter {
       ..color = color ?? Colors.grey.withOpacity(0.5)
       ..style = PaintingStyle.fill;
 
-    canvas.drawCircle(offset!, 35.0, paint);
+    // 🟢 Squish/stretch effect (scale > 1.0 makes it slightly elongated)
+    final radiusX = 35.0 * scale;
+    final radiusY = 35.0 / scale;
+
+    canvas.save();
+    canvas.translate(offset!.dx, offset!.dy);
+    canvas.scale(scale, 1 / scale);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: radiusX * 2, height: radiusY * 2),
+      paint,
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant SelectorPainter oldDelegate) {
-    return oldDelegate.offset != offset || oldDelegate.color != color;
+    return oldDelegate.offset != offset ||
+        oldDelegate.color != color ||
+        oldDelegate.scale != scale;
   }
 }
